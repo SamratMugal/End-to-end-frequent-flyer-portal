@@ -1,18 +1,47 @@
 import React, { useState } from 'react'
-import { Globe, ShieldCheck, Server, CheckCircle } from 'lucide-react'
+import { Globe, ShieldCheck, Server, CheckCircle, AlertTriangle } from 'lucide-react'
+import type { DomainConfig, StaffRole } from '../types'
 
-export const DomainSettings: React.FC = () => {
-  const [customDomain, setCustomDomain] = useState('loyalty.skyline-airways.com')
+interface DomainSettingsProps {
+  domainConfig: DomainConfig
+  userRole: StaffRole
+  onSaveDomain: (domain: string) => Promise<{ success: boolean; message?: string }>
+}
+
+export const DomainSettings: React.FC<DomainSettingsProps> = ({
+  domainConfig,
+  userRole,
+  onSaveDomain,
+}) => {
+  const [draftDomain, setDraftDomain] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<string | null>(null)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
-  const handleSaveDomain = (e: React.FormEvent) => {
+  const customDomain = draftDomain ?? domainConfig.domain
+  const isAdmin = userRole === 'admin'
+
+  const handleSaveDomain = async (e: React.FormEvent) => {
     e.preventDefault()
-    setSaveStatus('Custom domain DNS configuration verified successfully.')
-    setTimeout(() => setSaveStatus(null), 4000)
+    if (!isAdmin) return
+
+    setSaveStatus(null)
+    setSaveError(null)
+    setIsSaving(true)
+    try {
+      const res = await onSaveDomain(customDomain)
+      if (res.success) {
+        setSaveStatus(res.message || 'Custom domain configuration persisted to PostgreSQL.')
+      } else {
+        setSaveError(res.message || 'Failed to save custom domain.')
+      }
+    } finally {
+      setIsSaving(false)
+    }
   }
 
   return (
-    <div className="policy-container" role="main" aria-label="Domain & Infrastructure Settings">
+    <div className="policy-container" role="region" aria-label="Domain & Infrastructure Settings">
       <div className="policy-header">
         <div className="policy-tag">
           <Server size={14} aria-hidden="true" />
@@ -41,20 +70,35 @@ export const DomainSettings: React.FC = () => {
               type="text"
               className="domain-input"
               value={customDomain}
-              onChange={(e) => setCustomDomain(e.target.value)}
+              onChange={(e) => setDraftDomain(e.target.value)}
               placeholder="loyalty.airline.com"
+              disabled={!isAdmin}
               required
             />
-            <button type="submit" className="btn-primary">
-              Verify & Bind Domain
-            </button>
+            {isAdmin && (
+              <button type="submit" className="btn-primary" disabled={isSaving}>
+                {isSaving ? 'Saving...' : 'Verify & Bind Domain'}
+              </button>
+            )}
           </div>
+          {!isAdmin && (
+            <p className="field-helper-text">
+              Read-only view. Administrator privileges are required to modify the connected production domain.
+            </p>
+          )}
         </form>
 
         {saveStatus && (
           <div className="form-alert-success" role="status">
             <CheckCircle size={16} aria-hidden="true" />
             <span>{saveStatus}</span>
+          </div>
+        )}
+
+        {saveError && (
+          <div className="form-alert-error" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{saveError}</span>
           </div>
         )}
 
@@ -72,9 +116,13 @@ export const DomainSettings: React.FC = () => {
             <span className="infra-label">Deployment Environment</span>
             <div className="infra-status-row">
               <Globe size={18} className="text-positive" aria-hidden="true" />
-              <span className="font-semibold">Production (Edge US-East / EU-Central)</span>
+              <span className="font-semibold">PostgreSQL 18 Persistent Backend</span>
             </div>
-            <span className="infra-hint">Low latency routing for worldwide airport operations desks</span>
+            <span className="infra-hint">
+              {domainConfig.updatedAt
+                ? `Last updated: ${String(domainConfig.updatedAt).slice(0, 19).replace('T', ' ')}`
+                : 'Low latency routing for worldwide airport operations desks'}
+            </span>
           </div>
         </div>
       </div>

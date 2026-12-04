@@ -1,10 +1,21 @@
 import { useState, useEffect, useMemo, useCallback } from 'react'
-import type { FrequentFlyerMember, NetworkMode, FlightRecord, RedemptionRecord } from '../types'
-import { INITIAL_MEMBERS } from '../data/mockMembers'
+import { apiRequest, ApiError } from '../api/client'
+import type {
+  AccountStatus,
+  CabinClass,
+  DomainConfig,
+  FrequentFlyerMember,
+  MilesClaimRecord,
+  MilesTransactionRecord,
+  NetworkMode,
+  RedemptionRecord,
+  ReportsOverview,
+  RewardOption,
+  StaffRole,
+  StaffUser,
+} from '../types'
 import { sanitizeInput } from '../utils/sanitize'
 import { trackTelemetry } from '../utils/telemetry'
-
-const STORAGE_KEY = 'frequent_flyer_portal_members_v1'
 
 export interface EnrollmentPayload {
   firstName: string
@@ -19,246 +30,569 @@ export interface CreditFlightPayload {
   flightNumber: string
   origin: string
   destination: string
+  flightDate?: string
   milesEarned: number
-  cabinClass?: 'Economy' | 'Premium Economy' | 'Business' | 'First'
+  cabinClass?: CabinClass
+  notes?: string
 }
 
-export function useFrequentFlyerStore() {
-  const [members, setMembers] = useState<FrequentFlyerMember[]>(() => {
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored) {
-        return JSON.parse(stored)
-      }
-    } catch {
-      // Fallback to initial seed
-    }
-    return INITIAL_MEMBERS
+export interface CreateStaffPayload {
+  fullName: string
+  email: string
+  password: string
+  role: StaffRole
+  department: string
+}
+
+export function useFrequentFlyerStore(isAuthenticated: boolean, userRole?: StaffRole) {
+  const [members, setMembers] = useState<FrequentFlyerMember[]>([])
+  const [selectedMemberId, setSelectedMemberId] = useState<string | null>(null)
+  const [selectedMemberDetail, setSelectedMemberDetail] = useState<FrequentFlyerMember | null>(null)
+  const [rewards, setRewards] = useState<RewardOption[]>([])
+  const [claims, setClaims] = useState<MilesClaimRecord[]>([])
+  const [redemptions, setRedemptions] = useState<RedemptionRecord[]>([])
+  const [transactions, setTransactions] = useState<MilesTransactionRecord[]>([])
+  const [reports, setReports] = useState<ReportsOverview | null>(null)
+  const [staffList, setStaffList] = useState<StaffUser[]>([])
+  const [domainConfig, setDomainConfig] = useState<DomainConfig>({
+    domain: 'loyalty.skyline-airways.com',
+    sslStatus: 'TLS 1.3 Active',
+    updatedAt: null,
   })
 
   const [searchQuery, setSearchQuery] = useState('')
-  const [selectedMemberId, setSelectedMemberId] = useState<string | null>('mem-001')
+  const [tierFilter, setTierFilter] = useState('All')
+  const [statusFilter, setStatusFilter] = useState('All')
+  const [airportFilter, setAirportFilter] = useState('ALL')
+
   const [networkMode, setNetworkModeState] = useState<NetworkMode>('Online')
   const [isLoading, setIsLoading] = useState(false)
+  const [isDetailLoading, setIsDetailLoading] = useState(false)
   const [successNotification, setSuccessNotification] = useState<string | null>(null)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
 
-  // Persist to localStorage
+  // Auto-clear notifications after 5 seconds
   useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(members))
-    } catch {
-      // Ignore storage write issues
-    }
-  }, [members])
-
-  // Clear notifications after 5 seconds
-  useEffect(() => {
-    if (successNotification) {
-      const timer = setTimeout(() => setSuccessNotification(null), 5000)
-      return () => clearTimeout(timer)
-    }
+    if (!successNotification) return
+    const timer = setTimeout(() => setSuccessNotification(null), 5000)
+    return () => clearTimeout(timer)
   }, [successNotification])
 
   useEffect(() => {
-    if (errorMessage) {
-      const timer = setTimeout(() => setErrorMessage(null), 5000)
-      return () => clearTimeout(timer)
-    }
+    if (!errorMessage) return
+    const timer = setTimeout(() => setErrorMessage(null), 5000)
+    return () => clearTimeout(timer)
   }, [errorMessage])
 
-  // Network mode switcher
+  const loadMemberDetail = useCallback(
+    async (memberId: string, modeOverride?: NetworkMode) => {
+      const mode = modeOverride ?? networkMode
+      if (mode === 'Offline') return
+      setIsDetailLoading(true)
+      try {
+        const res = await apiRequest<{ member: FrequentFlyerMember }>(`/api/members/${memberId}`, {
+          networkMode: mode,
+        })
+        setSelectedMemberDetail(res.member)
+      } catch (err) {
+        if (err instanceof ApiError && err.code !== 'NETWORK_OFFLINE') {
+          setErrorMessage(err.message)
+        }
+      } finally {
+        setIsDetailLoading(false)
+      }
+    },
+    [networkMode]
+  )
+
+  const refreshOperationalData = useCallback(async () => {
+    if (!isAuthenticated || networkMode === 'Offline') return
+    setIsLoading(true)
+    try {
+      const [
+        membersRes,
+        rewardsRes,
+        claimsRes,
+        redemptionsRes,
+        transactionsRes,
+        reportsRes,
+        domainRes,
+      ] = await Promise.all([
+        apiRequest<{ members: FrequentFlyerMember[] }>('/api/members'),
+        apiRequest<{ rewards: RewardOption[] }>('/api/rewards'),
+        apiRequest<{ claims: MilesClaimRecord[] }>('/api/claims'),
+        apiRequest<{ redemptions: RedemptionRecord[] }>('/api/redemptions'),
+        apiRequest<{ transactions: MilesTransactionRecord[] }>('/api/transactions?limit=100'),
+        apiRequest<ReportsOverview>('/api/reports/overview'),
+        apiRequest<DomainConfig>('/api/settings/domain'),
+      ])
+
+      const normalizedMembers = membersRes.members.map((m) => ({
+        ...m,
+        flightHistory: m.flightHistory ?? [],
+        redemptionHistory: m.redemptionHistory ?? [],
+        transactionHistory: m.transactionHistory ?? [],
+        claimsHistory: m.claimsHistory ?? [],
+      }))
+
+      setMembers(normalizedMembers)
+      setRewards(rewardsRes.rewards)
+      setClaims(claimsRes.claims)
+      setRedemptions(redemptionsRes.redemptions)
+      setTransactions(transactionsRes.transactions)
+      setReports(reportsRes)
+      setDomainConfig(domainRes)
+
+      if (userRole === 'admin') {
+        const staffRes = await apiRequest<{ staff: StaffUser[] }>('/api/staff')
+        setStaffList(staffRes.staff)
+      } else {
+        setStaffList([])
+      }
+
+      const targetId =
+        selectedMemberId && normalizedMembers.some((m) => m.id === selectedMemberId)
+          ? selectedMemberId
+          : normalizedMembers[0]?.id ?? null
+
+      if (targetId) {
+        setSelectedMemberId(targetId)
+        await loadMemberDetail(targetId, 'Online')
+      } else {
+        setSelectedMemberId(null)
+        setSelectedMemberDetail(null)
+      }
+    } catch (err) {
+      const msg = err instanceof ApiError ? err.message : 'Failed to load loyalty portal data.'
+      setErrorMessage(msg)
+    } finally {
+      setIsLoading(false)
+    }
+  }, [isAuthenticated, networkMode, userRole, selectedMemberId, loadMemberDetail])
+
+  // Initial load on sign-in
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setMembers([])
+      setSelectedMemberId(null)
+      setSelectedMemberDetail(null)
+      setClaims([])
+      setRedemptions([])
+      setTransactions([])
+      setReports(null)
+      setStaffList([])
+      return
+    }
+    void refreshOperationalData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isAuthenticated, userRole])
+
   const setNetworkMode = useCallback((mode: NetworkMode) => {
     setNetworkModeState(mode)
     trackTelemetry('TOGGLE_NETWORK_MODE', { newMode: mode })
   }, [])
 
-  // Search handler with Slow 3G simulation
-  const handleSearchChange = useCallback((query: string) => {
-    setSearchQuery(query)
-    trackTelemetry('SEARCH_QUERY_CHANGE', { query })
+  const handleSearchChange = useCallback(
+    (query: string) => {
+      setSearchQuery(query)
+      trackTelemetry('SEARCH_QUERY_CHANGE', { query })
 
-    if (networkMode === 'Slow 3G') {
-      setIsLoading(true)
-      const delay = setTimeout(() => {
-        setIsLoading(false)
-      }, 500)
-      return () => clearTimeout(delay)
-    } else {
+      if (networkMode === 'Slow 3G') {
+        setIsLoading(true)
+        const delay = setTimeout(() => {
+          setIsLoading(false)
+        }, 500)
+        return () => clearTimeout(delay)
+      }
       setIsLoading(false)
-    }
-  }, [networkMode])
+    },
+    [networkMode]
+  )
 
-  // Filtered members list
+  const resetFilters = useCallback(() => {
+    setSearchQuery('')
+    setTierFilter('All')
+    setStatusFilter('All')
+    setAirportFilter('ALL')
+  }, [])
+
+  const availableAirports = useMemo(() => {
+    const set = new Set<string>()
+    members.forEach((m) => {
+      if (m.homeAirport) set.add(m.homeAirport)
+    })
+    return Array.from(set).sort()
+  }, [members])
+
   const filteredMembers = useMemo(() => {
     const q = searchQuery.trim().toLowerCase()
-    if (!q) return members
-
     return members.filter((member) => {
+      if (tierFilter !== 'All' && member.tier !== tierFilter) return false
+      if (statusFilter !== 'All' && member.status !== statusFilter) return false
+      if (airportFilter !== 'ALL' && member.homeAirport !== airportFilter) return false
+      if (!q) return true
+
       const fullName = `${member.firstName} ${member.lastName}`.toLowerCase()
-      const ffNumber = member.ffNumber.toLowerCase()
-      const passport = member.passport.toLowerCase()
-      const email = member.email.toLowerCase()
-      const airport = member.homeAirport.toLowerCase()
       return (
         fullName.includes(q) ||
-        ffNumber.includes(q) ||
-        passport.includes(q) ||
-        email.includes(q) ||
-        airport.includes(q)
+        member.ffNumber.toLowerCase().includes(q) ||
+        member.passport.toLowerCase().includes(q) ||
+        member.email.toLowerCase().includes(q) ||
+        member.homeAirport.toLowerCase().includes(q)
       )
     })
-  }, [members, searchQuery])
+  }, [members, searchQuery, tierFilter, statusFilter, airportFilter])
 
-  // Selected member
   const selectedMember = useMemo(() => {
+    if (selectedMemberDetail && selectedMemberDetail.id === selectedMemberId) {
+      return selectedMemberDetail
+    }
     if (!selectedMemberId) return filteredMembers[0] || members[0] || null
     return members.find((m) => m.id === selectedMemberId) || filteredMembers[0] || null
-  }, [members, filteredMembers, selectedMemberId])
+  }, [selectedMemberDetail, selectedMemberId, filteredMembers, members])
 
-  const selectMember = useCallback((id: string) => {
-    setSelectedMemberId(id)
-    trackTelemetry('SELECT_MEMBER', { memberId: id })
-  }, [])
+  const selectMember = useCallback(
+    (id: string) => {
+      setSelectedMemberId(id)
+      trackTelemetry('SELECT_MEMBER', { memberId: id })
+      void loadMemberDetail(id)
+    },
+    [loadMemberDetail]
+  )
 
-  // Enroll new member
-  const enrollMember = useCallback((payload: EnrollmentPayload): { success: boolean; member?: FrequentFlyerMember } => {
-    const cleanFirst = sanitizeInput(payload.firstName)
-    const cleanLast = sanitizeInput(payload.lastName)
-    const cleanEmail = sanitizeInput(payload.email)
-    const cleanPhone = sanitizeInput(payload.phone)
-    const cleanPassport = sanitizeInput(payload.passport)
-    const cleanAirport = sanitizeInput(payload.homeAirport).toUpperCase()
+  const enrollMember = useCallback(
+    async (payload: EnrollmentPayload): Promise<{ success: boolean; member?: FrequentFlyerMember; error?: string }> => {
+      const cleanPayload: EnrollmentPayload = {
+        firstName: sanitizeInput(payload.firstName),
+        lastName: sanitizeInput(payload.lastName),
+        email: sanitizeInput(payload.email),
+        phone: sanitizeInput(payload.phone),
+        passport: sanitizeInput(payload.passport).toUpperCase(),
+        homeAirport: sanitizeInput(payload.homeAirport).toUpperCase(),
+      }
 
-    const randomSuffix = Math.floor(100000 + Math.random() * 900000)
-    const ffNumber = `FF-${randomSuffix}`
-    const newId = `mem-${Date.now()}`
-
-    const newMember: FrequentFlyerMember = {
-      id: newId,
-      ffNumber,
-      firstName: cleanFirst,
-      lastName: cleanLast,
-      email: cleanEmail,
-      phone: cleanPhone,
-      passport: cleanPassport,
-      homeAirport: cleanAirport,
-      tier: 'Silver',
-      tierPoints: 0,
-      tierPointsToNext: 25000,
-      availableMiles: 2500, // Welcome bonus
-      lifetimeMiles: 2500,
-      status: 'Active',
-      joinedDate: new Date().toISOString().split('T')[0],
-      expiresDate: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000 * 2).toISOString().split('T')[0],
-      flightHistory: [],
-      redemptionHistory: [],
-    }
-
-    setMembers((prev) => [newMember, ...prev])
-    setSelectedMemberId(newId)
-    setSuccessNotification(`Member successfully enrolled: ${cleanFirst} ${cleanLast} (${ffNumber})`)
-    trackTelemetry('ENROLL_MEMBER_SUCCESS', { ffNumber, email: cleanEmail })
-
-    return { success: true, member: newMember }
-  }, [])
-
-  // Credit missing flight miles
-  const creditFlightMiles = useCallback((memberId: string, payload: CreditFlightPayload) => {
-    const cleanFlight = sanitizeInput(payload.flightNumber).toUpperCase()
-    const cleanOrigin = sanitizeInput(payload.origin).toUpperCase()
-    const cleanDest = sanitizeInput(payload.destination).toUpperCase()
-    const miles = Math.max(0, Number(payload.milesEarned) || 0)
-
-    const newFlight: FlightRecord = {
-      id: `flt-${Date.now()}`,
-      flightNumber: cleanFlight,
-      origin: cleanOrigin,
-      destination: cleanDest,
-      date: new Date().toISOString().split('T')[0],
-      cabinClass: payload.cabinClass || 'Economy',
-      milesEarned: miles,
-      status: 'Credited',
-    }
-
-    setMembers((prev) =>
-      prev.map((m) => {
-        if (m.id !== memberId) return m
-        const newAvailable = m.availableMiles + miles
-        const newLifetime = m.lifetimeMiles + miles
-        const newTierPoints = m.tierPoints + Math.floor(miles * 0.75)
-        return {
-          ...m,
-          availableMiles: newAvailable,
-          lifetimeMiles: newLifetime,
-          tierPoints: newTierPoints,
-          tierPointsToNext: Math.max(0, m.tierPointsToNext - Math.floor(miles * 0.75)),
-          flightHistory: [newFlight, ...m.flightHistory],
+      try {
+        const res = await apiRequest<{ member: FrequentFlyerMember }>('/api/members', {
+          method: 'POST',
+          networkMode,
+          body: JSON.stringify(cleanPayload),
+        })
+        const created: FrequentFlyerMember = {
+          ...res.member,
+          flightHistory: [],
+          redemptionHistory: [],
+          transactionHistory: [],
+          claimsHistory: [],
         }
-      })
-    )
+        setMembers((prev) => [created, ...prev])
+        setSelectedMemberId(created.id)
+        await loadMemberDetail(created.id)
+        await refreshOperationalData()
+        setSuccessNotification(
+          `Member successfully enrolled: ${created.firstName} ${created.lastName} (${created.ffNumber})`
+        )
+        trackTelemetry('ENROLL_MEMBER_SUCCESS', { ffNumber: created.ffNumber, email: created.email })
+        return { success: true, member: created }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to enroll member.'
+        setErrorMessage(msg)
+        return { success: false, error: msg }
+      }
+    },
+    [networkMode, loadMemberDetail, refreshOperationalData]
+  )
 
-    setSuccessNotification(`Flight miles credited successfully: ${cleanFlight} (+${miles.toLocaleString()} miles)`)
-    trackTelemetry('CREDIT_FLIGHT_MILES_SUCCESS', { memberId, flightNumber: cleanFlight, miles })
-  }, [])
+  const updateMemberStatus = useCallback(
+    async (memberId: string, status: AccountStatus): Promise<boolean> => {
+      try {
+        await apiRequest<{ member: FrequentFlyerMember }>(`/api/members/${memberId}`, {
+          method: 'PATCH',
+          networkMode,
+          body: JSON.stringify({ status }),
+        })
+        await refreshOperationalData()
+        await loadMemberDetail(memberId)
+        setSuccessNotification(`Member account status updated to ${status}.`)
+        trackTelemetry('UPDATE_MEMBER_STATUS', { memberId, status })
+        return true
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to update member status.'
+        setErrorMessage(msg)
+        return false
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail]
+  )
 
-  // Redeem upgrade or reward
-  const redeemUpgrade = useCallback((
-    memberId: string,
-    type: 'Upgrade' | 'Lounge Pass' | 'Excess Baggage',
-    description: string,
-    milesCost: number
-  ) => {
-    const member = members.find((m) => m.id === memberId)
-    if (!member) return false
+  const creditFlightMiles = useCallback(
+    async (memberId: string, payload: CreditFlightPayload): Promise<{ success: boolean; error?: string }> => {
+      const cleanFlight = sanitizeInput(payload.flightNumber).toUpperCase()
+      const cleanOrigin = sanitizeInput(payload.origin).toUpperCase()
+      const cleanDest = sanitizeInput(payload.destination).toUpperCase()
+      const miles = Math.max(0, Number(payload.milesEarned) || 0)
 
-    if (member.availableMiles < milesCost) {
-      setErrorMessage(`Insufficient miles balance. Required: ${milesCost.toLocaleString()}, Available: ${member.availableMiles.toLocaleString()}`)
-      trackTelemetry('REDEEM_UPGRADE_INSUFFICIENT_FUNDS', { memberId, milesCost })
-      return false
-    }
+      try {
+        await apiRequest(`/api/members/${memberId}/miles/earn`, {
+          method: 'POST',
+          networkMode,
+          body: JSON.stringify({
+            flightNumber: cleanFlight,
+            origin: cleanOrigin,
+            destination: cleanDest,
+            flightDate: payload.flightDate || new Date().toISOString().slice(0, 10),
+            cabinClass: payload.cabinClass || 'Economy',
+            milesEarned: miles,
+          }),
+        })
+        await refreshOperationalData()
+        await loadMemberDetail(memberId)
+        setSuccessNotification(
+          `Flight miles credited successfully: ${cleanFlight} (+${miles.toLocaleString()} miles)`
+        )
+        trackTelemetry('CREDIT_FLIGHT_MILES_SUCCESS', { memberId, flightNumber: cleanFlight, miles })
+        return { success: true }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to credit flight miles.'
+        setErrorMessage(msg)
+        return { success: false, error: msg }
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail]
+  )
 
-    const newRedemption: RedemptionRecord = {
-      id: `red-${Date.now()}`,
-      date: new Date().toISOString().split('T')[0],
-      type,
-      description,
-      milesDeducted: milesCost,
-      status: 'Approved',
-    }
+  const submitMilesClaim = useCallback(
+    async (memberId: string, payload: CreditFlightPayload): Promise<{ success: boolean; error?: string }> => {
+      const cleanFlight = sanitizeInput(payload.flightNumber).toUpperCase()
+      const cleanOrigin = sanitizeInput(payload.origin).toUpperCase()
+      const cleanDest = sanitizeInput(payload.destination).toUpperCase()
+      const miles = Math.max(0, Number(payload.milesEarned) || 0)
 
-    setMembers((prev) =>
-      prev.map((m) => {
-        if (m.id !== memberId) return m
-        return {
-          ...m,
-          availableMiles: m.availableMiles - milesCost,
-          redemptionHistory: [newRedemption, ...m.redemptionHistory],
+      try {
+        const res = await apiRequest<{ claim: { claimCode: string } }>('/api/claims', {
+          method: 'POST',
+          networkMode,
+          body: JSON.stringify({
+            memberId,
+            flightNumber: cleanFlight,
+            origin: cleanOrigin,
+            destination: cleanDest,
+            flightDate: payload.flightDate || new Date().toISOString().slice(0, 10),
+            cabinClass: payload.cabinClass || 'Economy',
+            milesRequested: miles,
+            notes: payload.notes ? sanitizeInput(payload.notes) : undefined,
+          }),
+        })
+        await refreshOperationalData()
+        if (selectedMemberId === memberId) {
+          await loadMemberDetail(memberId)
         }
-      })
-    )
+        setSuccessNotification(`Missing miles claim submitted: ${res.claim.claimCode} (${cleanFlight})`)
+        trackTelemetry('SUBMIT_MILES_CLAIM', { memberId, flightNumber: cleanFlight, miles })
+        return { success: true }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to submit missing miles claim.'
+        setErrorMessage(msg)
+        return { success: false, error: msg }
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail, selectedMemberId]
+  )
 
-    setSuccessNotification(`Redemption processed successfully: ${description} (-${milesCost.toLocaleString()} miles)`)
-    trackTelemetry('REDEEM_UPGRADE_SUCCESS', { memberId, description, milesCost })
-    return true
-  }, [members])
+  const reviewMilesClaim = useCallback(
+    async (claimId: string, decision: 'Approved' | 'Rejected', notes?: string): Promise<boolean> => {
+      try {
+        const res = await apiRequest<{ claimCode: string; status: string }>(`/api/claims/${claimId}/review`, {
+          method: 'PATCH',
+          networkMode,
+          body: JSON.stringify({
+            decision,
+            notes: notes ? sanitizeInput(notes) : undefined,
+          }),
+        })
+        await refreshOperationalData()
+        if (selectedMemberId) {
+          await loadMemberDetail(selectedMemberId)
+        }
+        setSuccessNotification(`Claim ${res.claimCode} marked as ${res.status}.`)
+        trackTelemetry('REVIEW_MILES_CLAIM', { claimId, decision })
+        return true
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to review claim.'
+        setErrorMessage(msg)
+        return false
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail, selectedMemberId]
+  )
+
+  const redeemReward = useCallback(
+    async (memberId: string, rewardId: string, notes?: string): Promise<{ success: boolean; error?: string }> => {
+      try {
+        const res = await apiRequest<{
+          redemption: { rewardTitle: string; milesDeducted: number; requestCode: string }
+        }>('/api/redemptions', {
+          method: 'POST',
+          networkMode,
+          body: JSON.stringify({
+            memberId,
+            rewardId,
+            notes: notes ? sanitizeInput(notes) : undefined,
+          }),
+        })
+        await refreshOperationalData()
+        await loadMemberDetail(memberId)
+        setSuccessNotification(
+          `Redemption processed successfully: ${res.redemption.rewardTitle} (-${res.redemption.milesDeducted.toLocaleString()} miles)`
+        )
+        trackTelemetry('REDEEM_UPGRADE_SUCCESS', {
+          memberId,
+          description: res.redemption.rewardTitle,
+          milesCost: res.redemption.milesDeducted,
+        })
+        return { success: true }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Redemption failed.'
+        setErrorMessage(msg)
+        trackTelemetry('REDEEM_UPGRADE_FAILED', { memberId, error: msg })
+        return { success: false, error: msg }
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail]
+  )
+
+  const updateRedemptionStatus = useCallback(
+    async (redemptionId: string, status: RedemptionRecord['status']): Promise<boolean> => {
+      try {
+        await apiRequest(`/api/redemptions/${redemptionId}/status`, {
+          method: 'PATCH',
+          networkMode,
+          body: JSON.stringify({ status }),
+        })
+        await refreshOperationalData()
+        if (selectedMemberId) {
+          await loadMemberDetail(selectedMemberId)
+        }
+        setSuccessNotification(`Redemption status updated to ${status}.`)
+        trackTelemetry('UPDATE_REDEMPTION_STATUS', { redemptionId, status })
+        return true
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to update redemption status.'
+        setErrorMessage(msg)
+        return false
+      }
+    },
+    [networkMode, refreshOperationalData, loadMemberDetail, selectedMemberId]
+  )
+
+  const createStaffAccount = useCallback(
+    async (payload: CreateStaffPayload): Promise<{ success: boolean; error?: string }> => {
+      try {
+        const res = await apiRequest<{ staff: StaffUser }>('/api/staff', {
+          method: 'POST',
+          networkMode,
+          body: JSON.stringify({
+            fullName: sanitizeInput(payload.fullName),
+            email: sanitizeInput(payload.email),
+            password: payload.password,
+            role: payload.role,
+            department: sanitizeInput(payload.department),
+          }),
+        })
+        await refreshOperationalData()
+        setSuccessNotification(`Staff account created: ${res.staff.fullName} (${res.staff.staffCode})`)
+        return { success: true }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to create staff account.'
+        setErrorMessage(msg)
+        return { success: false, error: msg }
+      }
+    },
+    [networkMode, refreshOperationalData]
+  )
+
+  const updateStaffAccount = useCallback(
+    async (
+      staffId: string,
+      updates: Partial<Pick<StaffUser, 'role' | 'department' | 'isActive'>>
+    ): Promise<boolean> => {
+      try {
+        await apiRequest(`/api/staff/${staffId}`, {
+          method: 'PATCH',
+          networkMode,
+          body: JSON.stringify(updates),
+        })
+        await refreshOperationalData()
+        setSuccessNotification('Staff account updated successfully.')
+        return true
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to update staff account.'
+        setErrorMessage(msg)
+        return false
+      }
+    },
+    [networkMode, refreshOperationalData]
+  )
+
+  const saveDomainConfig = useCallback(
+    async (domain: string): Promise<{ success: boolean; message?: string }> => {
+      try {
+        const res = await apiRequest<DomainConfig & { message: string }>('/api/settings/domain', {
+          method: 'PUT',
+          networkMode,
+          body: JSON.stringify({ domain: sanitizeInput(domain).toLowerCase() }),
+        })
+        setDomainConfig({ domain: res.domain, sslStatus: res.sslStatus, updatedAt: res.updatedAt })
+        setSuccessNotification(res.message || 'Custom domain configuration saved.')
+        return { success: true, message: res.message }
+      } catch (err) {
+        const msg = err instanceof ApiError ? err.message : 'Failed to save domain settings.'
+        setErrorMessage(msg)
+        return { success: false, message: msg }
+      }
+    },
+    [networkMode]
+  )
 
   return {
     members,
     filteredMembers,
     selectedMember,
     selectedMemberId,
+    rewards,
+    claims,
+    redemptions,
+    transactions,
+    reports,
+    staffList,
+    domainConfig,
+    availableAirports,
     searchQuery,
+    tierFilter,
+    statusFilter,
+    airportFilter,
     networkMode,
     isLoading,
+    isDetailLoading,
     successNotification,
     errorMessage,
     setNetworkMode,
     handleSearchChange,
+    setTierFilter,
+    setStatusFilter,
+    setAirportFilter,
+    resetFilters,
     selectMember,
     enrollMember,
+    updateMemberStatus,
     creditFlightMiles,
-    redeemUpgrade,
+    submitMilesClaim,
+    reviewMilesClaim,
+    redeemReward,
+    updateRedemptionStatus,
+    createStaffAccount,
+    updateStaffAccount,
+    saveDomainConfig,
+    refreshOperationalData,
     setSuccessNotification,
     setErrorMessage,
   }

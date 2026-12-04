@@ -1,24 +1,47 @@
 import { useState } from 'react'
+import { useAuth } from './hooks/useAuth'
 import { useFrequentFlyerStore } from './hooks/useFrequentFlyerStore'
-import type { ActiveTab } from './types'
+import type { ActiveTab, StaffUser } from './types'
 import { Header } from './components/Header'
+import { Sidebar } from './components/Sidebar'
+import { LoginView } from './components/LoginView'
 import { NetworkStatusBanner } from './components/NetworkStatusBanner'
+import { AdminOverview } from './components/AdminOverview'
 import { MemberSearch } from './components/MemberSearch'
 import { MemberList } from './components/MemberList'
 import { MemberDetail } from './components/MemberDetail'
+import { ClaimsQueueView } from './components/ClaimsQueueView'
+import { RedemptionsView } from './components/RedemptionsView'
+import { StaffManagementView } from './components/StaffManagementView'
 import { EnrollMemberModal } from './components/EnrollMemberModal'
 import { ClaimMilesModal } from './components/ClaimMilesModal'
 import { RedeemUpgradeModal } from './components/RedeemUpgradeModal'
 import { DomainSettings } from './components/DomainSettings'
 import { PrivacyPolicy } from './components/PrivacyPolicy'
 import { TermsConditions } from './components/TermsConditions'
-import { CheckCircle2, AlertCircle } from 'lucide-react'
+import { CheckCircle2, AlertCircle, ArrowLeft } from 'lucide-react'
 import './index.css'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
-export default function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('dashboard')
+interface AppProps {
+  initialStaffUser?: StaffUser | null
+}
+
+export default function App({ initialStaffUser = null }: AppProps) {
+  const {
+    staffUser,
+    isAuthenticated,
+    isAuthChecking,
+    authError,
+    setAuthError,
+    login,
+    logout,
+  } = useAuth(initialStaffUser)
+
+  const [activeTab, setActiveTab] = useState<ActiveTab>('members')
+  const [publicLegalPage, setPublicLegalPage] = useState<'privacy' | 'terms' | null>(null)
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false)
   const [isEnrollModalOpen, setIsEnrollModalOpen] = useState(false)
   const [isClaimModalOpen, setIsClaimModalOpen] = useState(false)
   const [isRedeemModalOpen, setIsRedeemModalOpen] = useState(false)
@@ -28,20 +51,41 @@ export default function App() {
     filteredMembers,
     selectedMember,
     selectedMemberId,
+    rewards,
+    claims,
+    redemptions,
+    reports,
+    staffList,
+    domainConfig,
+    availableAirports,
     searchQuery,
+    tierFilter,
+    statusFilter,
+    airportFilter,
     networkMode,
     isLoading,
+    isDetailLoading,
     successNotification,
     errorMessage,
     setNetworkMode,
     handleSearchChange,
+    setTierFilter,
+    setStatusFilter,
+    setAirportFilter,
+    resetFilters,
     selectMember,
     enrollMember,
+    updateMemberStatus,
     creditFlightMiles,
-    redeemUpgrade,
-  } = useFrequentFlyerStore()
+    submitMilesClaim,
+    reviewMilesClaim,
+    redeemReward,
+    updateRedemptionStatus,
+    createStaffAccount,
+    updateStaffAccount,
+    saveDomainConfig,
+  } = useFrequentFlyerStore(isAuthenticated, staffUser?.role)
 
-  // Cycle network mode: Online -> Slow 3G -> Offline -> Online
   const handleToggleNetwork = () => {
     if (networkMode === 'Online') {
       setNetworkMode('Slow 3G')
@@ -52,26 +96,65 @@ export default function App() {
     }
   }
 
+  if (isAuthChecking) {
+    return (
+      <div className="login-shell">
+        <div className="login-card">
+          <p className="section-desc">Verifying staff terminal session...</p>
+        </div>
+      </div>
+    )
+  }
+
+  if (!isAuthenticated || !staffUser) {
+    if (publicLegalPage) {
+      return (
+        <div className="portal-app">
+          <main className="portal-main-container">
+            <div className="public-legal-topbar">
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => setPublicLegalPage(null)}
+              >
+                <ArrowLeft size={15} aria-hidden="true" />
+                <span>Back to Staff Sign In</span>
+              </button>
+            </div>
+            {publicLegalPage === 'privacy' ? <PrivacyPolicy /> : <TermsConditions />}
+          </main>
+        </div>
+      )
+    }
+
+    return (
+      <LoginView
+        onLogin={login}
+        authError={authError}
+        onClearError={() => setAuthError(null)}
+        onOpenLegalPage={(page) => setPublicLegalPage(page)}
+      />
+    )
+  }
+
+  const pendingClaimsCount = claims.filter((c) => c.status === 'Pending').length
+
   return (
     <div className="portal-app">
-      {/* Skip to Main Content Link for A11y */}
       <a href="#main-portal-content" className="skip-to-content-link">
         Skip to main content
       </a>
 
-      {/* Corporate Header */}
       <Header
-        activeTab={activeTab}
-        setActiveTab={setActiveTab}
         networkMode={networkMode}
         onToggleNetwork={handleToggleNetwork}
         onOpenEnrollModal={() => setIsEnrollModalOpen(true)}
+        onToggleSidebar={() => setIsSidebarOpen((prev) => !prev)}
+        staffUser={staffUser}
       />
 
-      {/* Network Status Banner */}
       <NetworkStatusBanner mode={networkMode} />
 
-      {/* Feedback Notifications */}
       {successNotification && (
         <div className="global-notification notification-success" role="status" aria-live="polite">
           <div className="notification-content">
@@ -90,49 +173,112 @@ export default function App() {
         </div>
       )}
 
-      {/* Main Content Area */}
-      <main id="main-portal-content" className="portal-main-container">
-        {activeTab === 'dashboard' && (
-          <div className="dashboard-grid">
-            {/* Left Column: Search & Member Roster */}
-            <aside className="roster-panel" aria-label="Passenger Search and Roster">
-              <MemberSearch
-                value={searchQuery}
-                onChange={handleSearchChange}
-                isLoading={isLoading}
-                totalCount={members.length}
-                filteredCount={filteredMembers.length}
-              />
+      <div className="portal-workspace">
+        <Sidebar
+          activeTab={activeTab}
+          setActiveTab={setActiveTab}
+          staffUser={staffUser}
+          pendingClaimsCount={pendingClaimsCount}
+          onLogout={() => void logout()}
+          isOpen={isSidebarOpen}
+          onClose={() => setIsSidebarOpen(false)}
+        />
 
-              <MemberList
-                members={filteredMembers}
-                selectedMemberId={selectedMemberId}
-                onSelectMember={selectMember}
-                onOpenEnroll={() => setIsEnrollModalOpen(true)}
-                searchQuery={searchQuery}
-                onClearSearch={() => handleSearchChange('')}
-              />
-            </aside>
+        <main id="main-portal-content" className="portal-main-container portal-main-with-sidebar">
+          {activeTab === 'members' && (
+            <div className="dashboard-grid">
+              <aside className="roster-panel" aria-label="Passenger Search and Roster">
+                <MemberSearch
+                  value={searchQuery}
+                  onChange={handleSearchChange}
+                  tierFilter={tierFilter}
+                  onTierFilterChange={setTierFilter}
+                  statusFilter={statusFilter}
+                  onStatusFilterChange={setStatusFilter}
+                  airportFilter={airportFilter}
+                  onAirportFilterChange={setAirportFilter}
+                  availableAirports={availableAirports}
+                  isLoading={isLoading}
+                  totalCount={members.length}
+                  filteredCount={filteredMembers.length}
+                />
 
-            {/* Right Column: Member Profile, Tier Progress & Ledger */}
-            <section className="detail-panel" aria-label="Member Ledger Details">
-              <MemberDetail
-                member={selectedMember}
-                onOpenClaim={() => setIsClaimModalOpen(true)}
-                onOpenRedeem={() => setIsRedeemModalOpen(true)}
-              />
-            </section>
-          </div>
-        )}
+                <MemberList
+                  members={filteredMembers}
+                  selectedMemberId={selectedMemberId}
+                  onSelectMember={selectMember}
+                  onOpenEnroll={() => setIsEnrollModalOpen(true)}
+                  searchQuery={searchQuery}
+                  onClearSearch={resetFilters}
+                  isLoading={isLoading}
+                />
+              </aside>
 
-        {activeTab === 'domain' && <DomainSettings />}
+              <section className="detail-panel" aria-label="Member Ledger Details">
+                <MemberDetail
+                  member={selectedMember}
+                  isDetailLoading={isDetailLoading}
+                  onOpenClaim={() => setIsClaimModalOpen(true)}
+                  onOpenRedeem={() => setIsRedeemModalOpen(true)}
+                  onUpdateStatus={updateMemberStatus}
+                />
+              </section>
+            </div>
+          )}
 
-        {activeTab === 'privacy' && <PrivacyPolicy />}
+          {activeTab === 'overview' && (
+            <AdminOverview
+              reports={reports}
+              onSelectMember={(memberId) => {
+                selectMember(memberId)
+                setActiveTab('members')
+              }}
+              onNavigateClaims={() => setActiveTab('claims')}
+            />
+          )}
 
-        {activeTab === 'terms' && <TermsConditions />}
-      </main>
+          {activeTab === 'claims' && (
+            <ClaimsQueueView
+              claims={claims}
+              members={members}
+              onSubmitClaim={submitMilesClaim}
+              onReviewClaim={reviewMilesClaim}
+            />
+          )}
 
-      {/* Corporate Footer */}
+          {activeTab === 'redemptions' && (
+            <RedemptionsView
+              rewards={rewards}
+              redemptions={redemptions}
+              members={members}
+              onRedeem={redeemReward}
+              onUpdateStatus={updateRedemptionStatus}
+            />
+          )}
+
+          {activeTab === 'staff' && staffUser.role === 'admin' && (
+            <StaffManagementView
+              staffList={staffList}
+              currentUserId={staffUser.id}
+              onCreateStaff={createStaffAccount}
+              onUpdateStaff={updateStaffAccount}
+            />
+          )}
+
+          {activeTab === 'domain' && (
+            <DomainSettings
+              domainConfig={domainConfig}
+              userRole={staffUser.role}
+              onSaveDomain={saveDomainConfig}
+            />
+          )}
+
+          {activeTab === 'privacy' && <PrivacyPolicy />}
+
+          {activeTab === 'terms' && <TermsConditions />}
+        </main>
+      </div>
+
       <footer className="corporate-footer" role="contentinfo">
         <div className="footer-container">
           <div className="footer-left">
@@ -140,7 +286,7 @@ export default function App() {
               © {CURRENT_YEAR} Airline Global Operations. Internal floor staff terminal.
             </p>
             <p className="footer-subcopy">
-              Host: loyalty.skyline-airways.com | Edge CDN Active | Version 4.1.0-prod
+              Host: {domainConfig.domain} | PostgreSQL Persistence Active | Version 5.0.0
             </p>
           </div>
 
@@ -175,7 +321,6 @@ export default function App() {
         </div>
       </footer>
 
-      {/* Modals */}
       <EnrollMemberModal
         isOpen={isEnrollModalOpen}
         onClose={() => setIsEnrollModalOpen(false)}
@@ -186,14 +331,16 @@ export default function App() {
         isOpen={isClaimModalOpen}
         member={selectedMember}
         onClose={() => setIsClaimModalOpen(false)}
-        onSubmit={creditFlightMiles}
+        onCreditImmediate={creditFlightMiles}
+        onSubmitClaim={submitMilesClaim}
       />
 
       <RedeemUpgradeModal
         isOpen={isRedeemModalOpen}
         member={selectedMember}
+        rewards={rewards}
         onClose={() => setIsRedeemModalOpen(false)}
-        onRedeem={redeemUpgrade}
+        onRedeem={redeemReward}
       />
     </div>
   )

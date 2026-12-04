@@ -9,6 +9,7 @@ interface MemberListProps {
   onOpenEnroll: () => void
   searchQuery: string
   onClearSearch: () => void
+  isLoading?: boolean
 }
 
 export const MemberList: React.FC<MemberListProps> = ({
@@ -18,7 +19,16 @@ export const MemberList: React.FC<MemberListProps> = ({
   onOpenEnroll,
   searchQuery,
   onClearSearch,
+  isLoading = false,
 }) => {
+  if (isLoading && members.length === 0) {
+    return (
+      <div className="empty-state-card" role="status" aria-label="Loading members">
+        <p className="empty-state-desc">Loading frequent flyer directory...</p>
+      </div>
+    )
+  }
+
   if (members.length === 0) {
     return (
       <div className="empty-state-card" role="region" aria-label="No data found">

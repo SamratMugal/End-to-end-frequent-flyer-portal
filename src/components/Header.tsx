@@ -1,27 +1,34 @@
 import React from 'react'
-import { Plane, Globe, Shield, FileText, Wifi, WifiOff } from 'lucide-react'
-import type { ActiveTab, NetworkMode } from '../types'
+import { Plane, Wifi, WifiOff, Menu } from 'lucide-react'
+import type { NetworkMode, StaffUser } from '../types'
 
 interface HeaderProps {
-  activeTab: ActiveTab
-  setActiveTab: (tab: ActiveTab) => void
   networkMode: NetworkMode
   onToggleNetwork: () => void
   onOpenEnrollModal: () => void
+  onToggleSidebar: () => void
+  staffUser: StaffUser
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  activeTab,
-  setActiveTab,
   networkMode,
   onToggleNetwork,
   onOpenEnrollModal,
+  onToggleSidebar,
+  staffUser,
 }) => {
   return (
     <header className="corporate-header" role="banner">
       <div className="header-container">
-        {/* Brand identity */}
         <div className="brand-group">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            onClick={onToggleSidebar}
+            aria-label="Toggle navigation menu"
+          >
+            <Menu size={20} aria-hidden="true" />
+          </button>
           <div className="brand-icon-wrapper" aria-hidden="true">
             <Plane className="brand-icon" size={22} />
           </div>
@@ -31,9 +38,11 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Global Controls & Navigation */}
         <div className="header-actions">
-          {/* Network Simulator Button */}
+          <span className="header-operator-badge" aria-label={`Signed in as ${staffUser.fullName}`}>
+            {staffUser.fullName} ({staffUser.role === 'admin' ? 'Admin' : 'Staff'})
+          </span>
+
           <button
             type="button"
             className={`network-toggle-btn network-${networkMode.toLowerCase().replace(' ', '-')}`}
@@ -49,7 +58,6 @@ export const Header: React.FC<HeaderProps> = ({
             <span>Network: {networkMode}</span>
           </button>
 
-          {/* Action button */}
           <button
             type="button"
             className="btn-primary"
@@ -60,51 +68,6 @@ export const Header: React.FC<HeaderProps> = ({
           </button>
         </div>
       </div>
-
-      {/* Navigation tabs */}
-      <nav className="header-nav" aria-label="Main Navigation">
-        <div className="nav-container">
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'dashboard' ? 'nav-link-active' : ''}`}
-            onClick={() => setActiveTab('dashboard')}
-            aria-current={activeTab === 'dashboard' ? 'page' : undefined}
-          >
-            <Plane size={15} aria-hidden="true" />
-            <span>Staff Dashboard</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'domain' ? 'nav-link-active' : ''}`}
-            onClick={() => setActiveTab('domain')}
-            aria-current={activeTab === 'domain' ? 'page' : undefined}
-          >
-            <Globe size={15} aria-hidden="true" />
-            <span>Domain & Infrastructure</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'privacy' ? 'nav-link-active' : ''}`}
-            onClick={() => setActiveTab('privacy')}
-            aria-current={activeTab === 'privacy' ? 'page' : undefined}
-          >
-            <Shield size={15} aria-hidden="true" />
-            <span>Privacy Policy</span>
-          </button>
-
-          <button
-            type="button"
-            className={`nav-link ${activeTab === 'terms' ? 'nav-link-active' : ''}`}
-            onClick={() => setActiveTab('terms')}
-            aria-current={activeTab === 'terms' ? 'page' : undefined}
-          >
-            <FileText size={15} aria-hidden="true" />
-            <span>Terms and Conditions</span>
-          </button>
-        </div>
-      </nav>
     </header>
   )
 }

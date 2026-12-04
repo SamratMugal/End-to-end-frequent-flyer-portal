@@ -14,10 +14,14 @@ export const INITIAL_MEMBERS: FrequentFlyerMember[] = [
     tierPoints: 78500,
     tierPointsToNext: 21500,
     availableMiles: 142800,
+    totalEarnedMiles: 172800,
+    totalRedeemedMiles: 30000,
     lifetimeMiles: 485000,
     status: 'Active',
     joinedDate: '2021-03-15',
     expiresDate: '2027-12-31',
+    transactionHistory: [],
+    claimsHistory: [],
     flightHistory: [
       {
         id: 'flt-101',
@@ -82,10 +86,14 @@ export const INITIAL_MEMBERS: FrequentFlyerMember[] = [
     tierPoints: 44200,
     tierPointsToNext: 30800,
     availableMiles: 68500,
+    totalEarnedMiles: 68500,
+    totalRedeemedMiles: 0,
     lifetimeMiles: 210000,
     status: 'Active',
     joinedDate: '2022-08-10',
     expiresDate: '2027-12-31',
+    transactionHistory: [],
+    claimsHistory: [],
     flightHistory: [
       {
         id: 'flt-201',
@@ -123,10 +131,14 @@ export const INITIAL_MEMBERS: FrequentFlyerMember[] = [
     tierPoints: 22100,
     tierPointsToNext: 17900,
     availableMiles: 31400,
+    totalEarnedMiles: 31400,
+    totalRedeemedMiles: 0,
     lifetimeMiles: 94000,
     status: 'Active',
     joinedDate: '2023-01-20',
     expiresDate: '2027-12-31',
+    transactionHistory: [],
+    claimsHistory: [],
     flightHistory: [
       {
         id: 'flt-301',
@@ -154,10 +166,14 @@ export const INITIAL_MEMBERS: FrequentFlyerMember[] = [
     tierPoints: 125000,
     tierPointsToNext: 0,
     availableMiles: 298400,
+    totalEarnedMiles: 298400,
+    totalRedeemedMiles: 0,
     lifetimeMiles: 920000,
     status: 'Active',
     joinedDate: '2019-11-04',
     expiresDate: '2028-12-31',
+    transactionHistory: [],
+    claimsHistory: [],
     flightHistory: [
       {
         id: 'flt-401',

@@ -5,9 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:server": "npm --prefix server run dev",
     "build": "tsc -b && vite build",
+    "build:server": "npm --prefix server run build",
     "lint": "oxlint",
     "test": "vitest run",
+    "test:server": "npm --prefix server test",
+    "db:migrate": "npm --prefix server run db:migrate",
+    "db:seed": "npm --prefix server run db:seed",
+    "db:verify": "npm --prefix server run db:verify",
     "test:watch": "vitest",
     "preview": "vite preview"
   },

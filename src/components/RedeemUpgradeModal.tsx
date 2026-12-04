@@ -1,79 +1,48 @@
-import React from 'react'
-import type { FrequentFlyerMember } from '../types'
-import { X, CreditCard, Award, Coffee, Luggage } from 'lucide-react'
+import React, { useState } from 'react'
+import type { FrequentFlyerMember, RewardOption } from '../types'
+import { X, CreditCard, Award, Coffee, Luggage, AlertTriangle } from 'lucide-react'
 
 interface RedeemUpgradeModalProps {
   isOpen: boolean
   member: FrequentFlyerMember | null
+  rewards: RewardOption[]
   onClose: () => void
-  onRedeem: (
-    memberId: string,
-    type: 'Upgrade' | 'Lounge Pass' | 'Excess Baggage',
-    description: string,
-    milesCost: number
-  ) => void
+  onRedeem: (memberId: string, rewardId: string, notes?: string) => Promise<{ success: boolean; error?: string }>
 }
 
-interface UpgradeOption {
-  id: string
-  title: string
-  buttonText: string
-  category: 'Upgrade' | 'Lounge Pass' | 'Excess Baggage'
-  description: string
-  milesCost: number
-  icon: React.ReactNode
+function getRewardIcon(category: RewardOption['category']) {
+  if (category === 'Lounge Pass') return <Coffee size={18} />
+  if (category === 'Excess Baggage') return <Luggage size={18} />
+  return <Award size={18} />
 }
 
 export const RedeemUpgradeModal: React.FC<RedeemUpgradeModalProps> = ({
   isOpen,
   member,
+  rewards,
   onClose,
   onRedeem,
 }) => {
+  const [notes, setNotes] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  const [processingId, setProcessingId] = useState<string | null>(null)
+
   if (!isOpen || !member) return null
 
-  const upgradeOptions: UpgradeOption[] = [
-    {
-      id: 'biz-up',
-      title: 'Business Class Cabin Upgrade',
-      buttonText: 'Redeem Business Class Upgrade',
-      category: 'Upgrade',
-      description: 'Upgrade one confirmed Economy segment to Business class lie-flat seat.',
-      milesCost: 25000,
-      icon: <Award size={18} />,
-    },
-    {
-      id: 'prem-up',
-      title: 'Premium Economy Seat Upgrade',
-      buttonText: 'Redeem Premium Economy Upgrade',
-      category: 'Upgrade',
-      description: 'Extra legroom, priority boarding, and enhanced dining on long-haul routes.',
-      milesCost: 15000,
-      icon: <Award size={18} />,
-    },
-    {
-      id: 'lounge-pass',
-      title: 'International Flagship Lounge Access',
-      buttonText: 'Redeem International Lounge Pass',
-      category: 'Lounge Pass',
-      description: 'Single-entry lounge voucher for departure or transit hubs.',
-      milesCost: 5000,
-      icon: <Coffee size={18} />,
-    },
-    {
-      id: 'bag-allowance',
-      title: 'Additional Checked Baggage (23kg)',
-      buttonText: 'Redeem Extra Baggage Allowance',
-      category: 'Excess Baggage',
-      description: 'One complimentary additional piece of standard luggage.',
-      milesCost: 3000,
-      icon: <Luggage size={18} />,
-    },
-  ]
-
-  const handleSelect = (option: UpgradeOption) => {
-    onRedeem(member.id, option.category, option.title, option.milesCost)
-    onClose()
+  const handleSelect = async (reward: RewardOption) => {
+    setError(null)
+    setProcessingId(reward.id)
+    try {
+      const result = await onRedeem(member.id, reward.id, notes.trim() || undefined)
+      if (!result.success) {
+        setError(result.error || 'Redemption failed.')
+        return
+      }
+      setNotes('')
+      onClose()
+    } finally {
+      setProcessingId(null)
+    }
   }
 
   return (
@@ -110,12 +79,36 @@ export const RedeemUpgradeModal: React.FC<RedeemUpgradeModalProps> = ({
         </div>
 
         <div className="modal-beneficiary-bar">
-          Member: <strong>{member.firstName} {member.lastName}</strong> ({member.ffNumber}) | Current Balance: <strong>{member.availableMiles.toLocaleString()} Miles</strong>
+          Member: <strong>{member.firstName} {member.lastName}</strong> ({member.ffNumber}) | Current Balance:{' '}
+          <strong>{member.availableMiles.toLocaleString()} Miles</strong>
+        </div>
+
+        {error && (
+          <div className="form-alert-error" role="alert">
+            <AlertTriangle size={16} aria-hidden="true" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div className="redeem-notes-row">
+          <label htmlFor="redeem-notes-input" className="form-label">
+            PNR / Flight Reference (Optional)
+          </label>
+          <input
+            id="redeem-notes-input"
+            type="text"
+            className="form-input"
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            placeholder="e.g. Booking PNR XK92LM or Flight BA-178"
+          />
         </div>
 
         <div className="redeem-catalog" role="list" aria-label="Available Upgrade Options">
-          {upgradeOptions.map((opt) => {
+          {rewards.map((opt) => {
             const hasSufficientMiles = member.availableMiles >= opt.milesCost
+            const isBusy = processingId === opt.id
+            const buttonLabel = `Redeem ${opt.title}`
             return (
               <div
                 key={opt.id}
@@ -125,7 +118,7 @@ export const RedeemUpgradeModal: React.FC<RedeemUpgradeModalProps> = ({
                 <div className="redeem-card-info">
                   <div className="redeem-card-top">
                     <span className="redeem-card-icon" aria-hidden="true">
-                      {opt.icon}
+                      {getRewardIcon(opt.category)}
                     </span>
                     <div>
                       <h3 className="redeem-card-title">{opt.title}</h3>
@@ -142,11 +135,11 @@ export const RedeemUpgradeModal: React.FC<RedeemUpgradeModalProps> = ({
                   <button
                     type="button"
                     className="btn-primary btn-sm"
-                    disabled={!hasSufficientMiles}
-                    onClick={() => handleSelect(opt)}
-                    aria-label={opt.buttonText}
+                    disabled={!hasSufficientMiles || isBusy}
+                    onClick={() => void handleSelect(opt)}
+                    aria-label={buttonLabel}
                   >
-                    {opt.buttonText}
+                    {isBusy ? 'Processing...' : buttonLabel}
                   </button>
                 </div>
               </div>

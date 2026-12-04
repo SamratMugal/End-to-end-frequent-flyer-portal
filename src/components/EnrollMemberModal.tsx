@@ -6,7 +6,7 @@ import { X, UserPlus, AlertTriangle } from 'lucide-react'
 interface EnrollMemberModalProps {
   isOpen: boolean
   onClose: () => void
-  onSubmit: (payload: EnrollmentPayload) => void
+  onSubmit: (payload: EnrollmentPayload) => Promise<{ success: boolean; error?: string }>
 }
 
 export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
@@ -25,6 +25,7 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
 
   const [errors, setErrors] = useState<Partial<Record<keyof EnrollmentPayload, string>>>({})
   const [generalError, setGeneralError] = useState<string | null>(null)
+  const [isSubmitting, setIsSubmitting] = useState(false)
 
   if (!isOpen) return null
 
@@ -65,25 +66,33 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
     return true
   }
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!validate()) {
       return
     }
 
-    onSubmit(formData)
-    onClose()
-    // Reset form
-    setFormData({
-      firstName: '',
-      lastName: '',
-      email: '',
-      phone: '',
-      passport: '',
-      homeAirport: '',
-    })
-    setErrors({})
-    setGeneralError(null)
+    setIsSubmitting(true)
+    try {
+      const result = await onSubmit(formData)
+      if (!result.success) {
+        setGeneralError(result.error || 'Unable to enroll member.')
+        return
+      }
+      onClose()
+      setFormData({
+        firstName: '',
+        lastName: '',
+        email: '',
+        phone: '',
+        passport: '',
+        homeAirport: '',
+      })
+      setErrors({})
+      setGeneralError(null)
+    } finally {
+      setIsSubmitting(false)
+    }
   }
 
   const handleChange = (field: keyof EnrollmentPayload, val: string) => {
@@ -135,7 +144,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
 
         <form onSubmit={handleSubmit} noValidate className="enroll-form">
           <div className="form-grid-2">
-            {/* First Name */}
             <div className="form-group">
               <label htmlFor="enroll-first-name" className="form-label">
                 First Name <span className="text-required">*</span>
@@ -157,7 +165,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
               )}
             </div>
 
-            {/* Last Name */}
             <div className="form-group">
               <label htmlFor="enroll-last-name" className="form-label">
                 Last Name <span className="text-required">*</span>
@@ -180,7 +187,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
             </div>
           </div>
 
-          {/* Email Address */}
           <div className="form-group">
             <label htmlFor="enroll-email" className="form-label">
               Email Address <span className="text-required">*</span>
@@ -203,7 +209,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
           </div>
 
           <div className="form-grid-2">
-            {/* Phone Number */}
             <div className="form-group">
               <label htmlFor="enroll-phone" className="form-label">
                 Phone Number <span className="text-required">*</span>
@@ -225,7 +230,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
               )}
             </div>
 
-            {/* Passport Number */}
             <div className="form-group">
               <label htmlFor="enroll-passport" className="form-label">
                 Passport Number <span className="text-required">*</span>
@@ -248,7 +252,6 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
             </div>
           </div>
 
-          {/* Home Airport */}
           <div className="form-group">
             <label htmlFor="enroll-home-airport" className="form-label">
               Home Airport (IATA) <span className="text-required">*</span>
@@ -283,9 +286,10 @@ export const EnrollMemberModal: React.FC<EnrollMemberModalProps> = ({
             <button
               type="submit"
               className="btn-primary"
+              disabled={isSubmitting}
               aria-label="Submit Enrollment"
             >
-              Submit Enrollment
+              {isSubmitting ? 'Enrolling...' : 'Submit Enrollment'}
             </button>
           </div>
         </form>

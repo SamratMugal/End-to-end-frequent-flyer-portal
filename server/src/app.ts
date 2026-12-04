@@ -1,0 +1,53 @@
+import cors from 'cors'
+import express from 'express'
+import helmet from 'helmet'
+import { env } from './config/env.js'
+import { query } from './db/pool.js'
+import { errorHandler } from './middleware/errorHandler.js'
+import authRoutes from './routes/auth.js'
+import claimRoutes from './routes/claims.js'
+import memberRoutes from './routes/members.js'
+import reportRoutes from './routes/reports.js'
+import rewardRoutes from './routes/rewards.js'
+import settingRoutes from './routes/settings.js'
+import staffRoutes from './routes/staff.js'
+import transactionRoutes from './routes/transactions.js'
+
+export function createApp() {
+  const app = express()
+
+  app.use(helmet())
+  app.use(
+    cors({
+      origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+      credentials: true,
+    })
+  )
+  app.use(express.json({ limit: '100kb' }))
+
+  app.get('/api/health', async (_req, res) => {
+    await query('SELECT 1')
+    res.json({
+      status: 'ok',
+      database: 'connected',
+      timestamp: new Date().toISOString(),
+    })
+  })
+
+  app.use('/api/auth', authRoutes)
+  app.use('/api/staff', staffRoutes)
+  app.use('/api/members', memberRoutes)
+  app.use('/api/claims', claimRoutes)
+  app.use('/api', rewardRoutes)
+  app.use('/api/transactions', transactionRoutes)
+  app.use('/api/reports', reportRoutes)
+  app.use('/api/settings', settingRoutes)
+
+  app.use((_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found', code: 'NOT_FOUND' })
+  })
+
+  app.use(errorHandler)
+
+  return app
+}
