@@ -24,9 +24,24 @@ export function createApp() {
   const app = express()
 
   app.use(helmet())
+  const allowedOrigins = env.CORS_ORIGIN.split(',').map((s) => s.trim())
   app.use(
     cors({
-      origin: env.CORS_ORIGIN.split(',').map((s) => s.trim()),
+      origin: (origin, callback) => {
+        if (!origin) {
+          callback(null, true)
+          return
+        }
+        if (allowedOrigins.includes(origin)) {
+          callback(null, true)
+          return
+        }
+        if (env.IS_VERCEL && !env.IS_CORS_EXPLICIT) {
+          callback(null, true)
+          return
+        }
+        callback(new Error('Origin not allowed by CORS policy'))
+      },
       credentials: true,
     })
   )

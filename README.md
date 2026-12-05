@@ -132,6 +132,17 @@ npm run build:server
 npm start
 ```
 
+### Deploying to Vercel
+
+This repository includes `vercel.json` and Vercel Serverless API routes (`api/[...route].ts` and `api/index.ts`).
+
+1. Provision a managed cloud PostgreSQL database (such as **Neon**, **Supabase**, or **Vercel Postgres**), since Vercel serverless functions cannot reach a local `localhost:5432` database.
+2. In **Vercel Project Settings -> Environment Variables**, configure:
+   - `DATABASE_URL`: Your cloud PostgreSQL connection string (with SSL enabled)
+   - `JWT_SECRET`: A 16+ character random secret string
+   - Optional: `SEED_ADMIN_PASSWORD` and `SEED_STAFF_PASSWORD`
+3. Deploy from GitHub. On the first `/api/*` request, the serverless function automatically applies `server/src/db/schema.sql` and seeds the initial rewards catalog and demo accounts if empty.
+
 ### Running Tests & Builds
 
 ```bash
