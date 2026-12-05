@@ -111,18 +111,26 @@ npm run db:seed
 
 ## Running Frontend and Backend
 
-Start the backend API server (from `server/`):
+Start both the backend API (`http://localhost:4000`) and frontend dev server (`http://localhost:5173`) with a single command from the project root:
 ```bash
-cd server
 npm run dev
 ```
-The API listens on `http://localhost:4000` (with `/api/health` for database connectivity checks).
 
-Start the frontend development server (from project root):
+Or run them separately:
 ```bash
-npm run dev
+# Backend API server
+npm run dev:server
+
+# Frontend Vite dev server (proxies /api/* to localhost:4000)
+npm run dev:client
 ```
-The Vite dev server proxies `/api/*` requests to `http://localhost:4000`. Open `http://localhost:5173` in your browser.
+
+For production single-server execution (serving both `dist/` and `/api/*` from Express on port `4000`):
+```bash
+npm run build
+npm run build:server
+npm start
+```
 
 ### Running Tests & Builds
 

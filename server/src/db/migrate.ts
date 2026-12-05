@@ -1,4 +1,5 @@
 import fs from 'node:fs/promises'
+import fsSync from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { Client } from 'pg'
@@ -7,6 +8,14 @@ import { pool } from './pool.js'
 
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
+
+function resolveSchemaPath(): string {
+  const localPath = path.join(__dirname, 'schema.sql')
+  if (fsSync.existsSync(localPath)) {
+    return localPath
+  }
+  return path.resolve(__dirname, '../../src/db/schema.sql')
+}
 
 export async function ensureDatabaseExists(): Promise<void> {
   assertDatabaseConfigured()
@@ -45,7 +54,7 @@ export async function ensureDatabaseExists(): Promise<void> {
 
 export async function runMigrations(): Promise<void> {
   await ensureDatabaseExists()
-  const schemaPath = path.join(__dirname, 'schema.sql')
+  const schemaPath = resolveSchemaPath()
   const sql = await fs.readFile(schemaPath, 'utf-8')
   await pool.query(sql)
 }

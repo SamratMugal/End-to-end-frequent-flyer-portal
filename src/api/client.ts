@@ -76,7 +76,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const payload = isJson ? await response.json() : null
 
   if (!response.ok) {
-    const message = payload?.error || `Request failed with status ${response.status}`
+    const fallbackMessage =
+      !isJson && (response.status === 404 || response.status >= 500)
+        ? `Backend API unreachable (HTTP ${response.status}). Ensure the Express server is running on port 4000 (run "npm run dev").`
+        : `Request failed with status ${response.status}`
+    const message = payload?.error || fallbackMessage
     const code = payload?.code || 'HTTP_ERROR'
     throw new ApiError(response.status, message, code)
   }

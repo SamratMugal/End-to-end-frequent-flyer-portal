@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import cors from 'cors'
 import express from 'express'
 import helmet from 'helmet'
@@ -12,6 +15,10 @@ import rewardRoutes from './routes/rewards.js'
 import settingRoutes from './routes/settings.js'
 import staffRoutes from './routes/staff.js'
 import transactionRoutes from './routes/transactions.js'
+
+const __filename = fileURLToPath(import.meta.url)
+const __dirname = path.dirname(__filename)
+const clientDistDir = path.resolve(__dirname, '../../dist')
 
 export function createApp() {
   const app = express()
@@ -43,9 +50,20 @@ export function createApp() {
   app.use('/api/reports', reportRoutes)
   app.use('/api/settings', settingRoutes)
 
-  app.use((_req, res) => {
+  app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'API endpoint not found', code: 'NOT_FOUND' })
   })
+
+  if (fs.existsSync(path.join(clientDistDir, 'index.html'))) {
+    app.use(express.static(clientDistDir))
+    app.get('{*splat}', (_req, res) => {
+      res.sendFile(path.join(clientDistDir, 'index.html'))
+    })
+  } else {
+    app.use((_req, res) => {
+      res.status(404).json({ error: 'Endpoint not found', code: 'NOT_FOUND' })
+    })
+  }
 
   app.use(errorHandler)
 
