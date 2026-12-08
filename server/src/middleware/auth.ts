@@ -13,6 +13,8 @@ export interface AuthenticatedStaff {
   email: string
   role: StaffRole
   department: string
+  post: string
+  shift: string
 }
 
 declare global {
@@ -54,9 +56,11 @@ export async function requireAuth(
       email: string
       role: StaffRole
       department: string
+      post: string
+      shift: string
       is_active: boolean
     }>(
-      `SELECT id, staff_code, full_name, email, role, department, is_active
+      `SELECT id, staff_code, full_name, email, role, department, post, shift, is_active
        FROM staff WHERE id = $1`,
       [decoded.sub]
     )
@@ -73,6 +77,8 @@ export async function requireAuth(
       email: row.email,
       role: row.role,
       department: row.department,
+      post: row.post,
+      shift: row.shift,
     }
     next()
   } catch (err) {

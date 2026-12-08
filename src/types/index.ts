@@ -6,6 +6,12 @@ export type CabinClass = 'Economy' | 'Premium Economy' | 'Business' | 'First'
 
 export type StaffRole = 'admin' | 'staff'
 
+export type StaffShift =
+  | 'Morning (06:00-14:00)'
+  | 'Afternoon (14:00-22:00)'
+  | 'Night (22:00-06:00)'
+  | 'Rotational'
+
 export interface StaffUser {
   id: string
   staffCode: string
@@ -13,6 +19,9 @@ export interface StaffUser {
   email: string
   role: StaffRole
   department: string
+  post?: string
+  shift?: StaffShift
+  monthlySalary?: number
   isActive?: boolean
   lastLoginAt?: string | null
   createdAt?: string
@@ -125,7 +134,12 @@ export interface ReportsOverview {
     pendingClaims: number
     totalClaims: number
     totalRedemptions: number
+    totalMonthlyPayroll?: number
   }
+  shiftCoverage?: {
+    shift: string
+    count: number
+  }[]
   monthlyTransactions: {
     monthKey: string
     monthLabel: string

@@ -26,9 +26,11 @@ router.post('/login', async (req, res) => {
     password_hash: string
     role: 'admin' | 'staff'
     department: string
+    post: string
+    shift: string
     is_active: boolean
   }>(
-    `SELECT id, staff_code, full_name, email, password_hash, role, department, is_active
+    `SELECT id, staff_code, full_name, email, password_hash, role, department, post, shift, is_active
      FROM staff
      WHERE LOWER(email) = $1`,
     [normalizedEmail]
@@ -65,6 +67,8 @@ router.post('/login', async (req, res) => {
       email: staff.email,
       role: staff.role,
       department: staff.department,
+      post: staff.post,
+      shift: staff.shift,
     },
   })
 })

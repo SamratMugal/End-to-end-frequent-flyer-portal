@@ -1,5 +1,5 @@
 import React from 'react'
-import { Users, UserCheck, TrendingUp, Gift, FileClock, CheckSquare } from 'lucide-react'
+import { Users, UserCheck, TrendingUp, Gift, FileClock, CheckSquare, DollarSign } from 'lucide-react'
 import type { ReportsOverview } from '../types'
 
 interface AdminOverviewProps {
@@ -23,7 +23,7 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
     )
   }
 
-  const { summary, monthlyTransactions, tierDistribution, memberActivity } = reports
+  const { summary, monthlyTransactions, tierDistribution, memberActivity, shiftCoverage = [] } = reports
   const maxMonthlyValue = Math.max(
     1,
     ...monthlyTransactions.map((m) => Math.max(m.milesIssued, m.milesRedeemed))
@@ -109,6 +109,17 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
           <div className="stat-kpi-value">{summary.totalRedemptions.toLocaleString()}</div>
           <span className="stat-kpi-hint">Approved and fulfilled requests</span>
         </div>
+
+        {summary.totalMonthlyPayroll !== undefined && (
+          <div className="stat-kpi-card">
+            <div className="stat-kpi-top">
+              <span className="stat-kpi-label">Monthly Staff Payroll</span>
+              <DollarSign size={16} className="stat-kpi-icon text-positive" aria-hidden="true" />
+            </div>
+            <div className="stat-kpi-value">${summary.totalMonthlyPayroll.toLocaleString()}</div>
+            <span className="stat-kpi-hint">Active staff monthly salary total</span>
+          </div>
+        )}
       </div>
 
       {/* Charts Row */}
@@ -222,6 +233,22 @@ export const AdminOverview: React.FC<AdminOverviewProps> = ({
               )
             })}
           </div>
+
+          {shiftCoverage.length > 0 && (
+            <div className="shift-coverage-block">
+              <h4 className="section-title" style={{ marginTop: 20 }}>
+                Staff Shift Coverage
+              </h4>
+              <div className="tier-breakdown-list">
+                {shiftCoverage.map((sc) => (
+                  <div key={sc.shift} className="tier-breakdown-labels">
+                    <span className="font-semibold">{sc.shift}</span>
+                    <span className="text-muted">{sc.count} active staff</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 

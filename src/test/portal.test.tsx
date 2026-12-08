@@ -11,6 +11,9 @@ const DEMO_ADMIN: StaffUser = {
   email: 'admin@skyline-airways.test',
   role: 'admin',
   department: 'Loyalty Operations Management',
+  post: 'Loyalty Operations Manager',
+  shift: 'Morning (06:00-14:00)',
+  monthlySalary: 7200,
   isActive: true,
 }
 
@@ -21,6 +24,9 @@ const DEMO_STAFF: StaffUser = {
   email: 'staff@skyline-airways.test',
   role: 'staff',
   department: 'Airport Terminal Desk',
+  post: 'Senior Terminal Desk Agent',
+  shift: 'Afternoon (14:00-22:00)',
+  monthlySalary: 4200,
   isActive: true,
 }
 
@@ -93,6 +99,7 @@ function createMockFetch() {
     },
   ]
 
+  let staffList: StaffUser[] = [DEMO_ADMIN, DEMO_STAFF]
   let domain = 'loyalty.skyline-airways.com'
 
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -303,7 +310,24 @@ function createMockFetch() {
     }
 
     if (url.endsWith('/api/staff') && method === 'GET') {
-      return jsonResponse({ staff: [DEMO_ADMIN, DEMO_STAFF] })
+      return jsonResponse({ staff: staffList })
+    }
+
+    if (url.endsWith('/api/staff') && method === 'POST') {
+      const created: StaffUser = {
+        id: `stf-${Date.now()}`,
+        staffCode: `STF-${Math.floor(1000 + Math.random() * 9000)}`,
+        fullName: body.fullName,
+        email: body.email,
+        role: body.role,
+        department: body.department,
+        post: body.post,
+        shift: body.shift,
+        monthlySalary: body.monthlySalary,
+        isActive: true,
+      }
+      staffList = [...staffList, created]
+      return jsonResponse({ staff: created }, 201)
     }
 
     if (url.endsWith('/api/settings/domain') && method === 'GET') {
@@ -636,6 +660,32 @@ describe('End-to-End Frequent Flyer Portal - Full Stack Frontend Suite', () => {
       expect(screen.getByRole('heading', { name: /Custom Domain & Network Configuration/i })).toBeInTheDocument()
       expect(screen.getByText(/Connected Production Hostname/i)).toBeInTheDocument()
       expect(screen.getByText(/SSL \/ TLS Status: Active \(Enterprise SHA-256\)/i)).toBeInTheDocument()
+    })
+
+    it('allows admins to manage staff post, shift schedule, and monthly salary', async () => {
+      render(<App initialStaffUser={DEMO_ADMIN} />)
+      await waitFor(() => {
+        expect(screen.getAllByText(/Eleanor Vance/i)[0]).toBeInTheDocument()
+      })
+
+      fireEvent.click(screen.getByRole('button', { name: /Staff Accounts/i }))
+      expect(screen.getByRole('heading', { name: /Airline Staff Operations, Shifts & Payroll/i })).toBeInTheDocument()
+      expect(screen.getByText(/\$11,400/)).toBeInTheDocument()
+      expect(screen.getAllByText(/Loyalty Operations Manager/i).length).toBeGreaterThanOrEqual(2)
+
+      fireEvent.change(screen.getByLabelText(/Full Name/i), { target: { value: 'Jordan Blake' } })
+      fireEvent.change(screen.getByLabelText(/Corporate Email/i), { target: { value: 'jordan@skyline-airways.test' } })
+      fireEvent.change(screen.getByLabelText(/Temporary Password/i), { target: { value: 'SecurePass#2026' } })
+      fireEvent.change(screen.getByLabelText(/Post \/ Designation/i), { target: { value: 'Night Lounge Supervisor' } })
+      fireEvent.change(screen.getByLabelText(/Shift Schedule/i), { target: { value: 'Night (22:00-06:00)' } })
+      fireEvent.change(screen.getByLabelText(/Monthly Salary \(USD\)/i), { target: { value: '4900' } })
+
+      fireEvent.click(screen.getByRole('button', { name: /Create Staff Account/i }))
+
+      await waitFor(() => {
+        expect(screen.getByText(/Staff account created: Jordan Blake/i)).toBeInTheDocument()
+        expect(screen.getByText(/Night Lounge Supervisor/i)).toBeInTheDocument()
+      })
     })
   })
 })

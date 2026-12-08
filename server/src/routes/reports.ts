@@ -5,8 +5,9 @@ import { requireAuth } from '../middleware/auth.js'
 const router = Router()
 router.use(requireAuth)
 
-router.get('/overview', async (_req, res) => {
-  const [summaryRes, staffRes, claimsRes, redemptionsRes, monthlyRes, tierRes, activityRes] =
+router.get('/overview', async (req, res) => {
+  const isAdmin = req.staff?.role === 'admin'
+  const [summaryRes, staffRes, shiftRes, claimsRes, redemptionsRes, monthlyRes, tierRes, activityRes] =
     await Promise.all([
       query<{
         total_members: string
@@ -23,11 +24,19 @@ router.get('/overview', async (_req, res) => {
            COALESCE(SUM(available_miles), 0)::text AS total_available_miles
          FROM members`
       ),
-      query<{ total_staff: string; active_staff: string }>(
+      query<{ total_staff: string; active_staff: string; total_monthly_payroll: string }>(
         `SELECT
            COUNT(*)::text AS total_staff,
-           COUNT(*) FILTER (WHERE is_active = TRUE)::text AS active_staff
+           COUNT(*) FILTER (WHERE is_active = TRUE)::text AS active_staff,
+           COALESCE(SUM(monthly_salary) FILTER (WHERE is_active = TRUE), 0)::text AS total_monthly_payroll
          FROM staff`
+      ),
+      query<{ shift: string; active_count: string }>(
+        `SELECT shift, COUNT(*)::text AS active_count
+         FROM staff
+         WHERE is_active = TRUE
+         GROUP BY shift
+         ORDER BY active_count DESC`
       ),
       query<{ pending_claims: string; total_claims: string }>(
         `SELECT
@@ -105,7 +114,12 @@ router.get('/overview', async (_req, res) => {
       pendingClaims: Number(cl.pending_claims),
       totalClaims: Number(cl.total_claims),
       totalRedemptions: Number(rd.total_redemptions),
+      ...(isAdmin ? { totalMonthlyPayroll: Number(st.total_monthly_payroll) } : {}),
     },
+    shiftCoverage: shiftRes.rows.map((r) => ({
+      shift: r.shift,
+      count: Number(r.active_count),
+    })),
     monthlyTransactions: monthlyRes.rows.map((r) => ({
       monthKey: r.month_key,
       monthLabel: r.month_label,

@@ -18,18 +18,25 @@ export async function seedDatabase(): Promise<void> {
   await withTransaction(async (client) => {
     // 1. Seed Staff & Admin test accounts (idempotent)
     const adminRes = await client.query<{ id: string }>(
-      `INSERT INTO staff (staff_code, full_name, email, password_hash, role, department)
-       VALUES ($1, $2, $3, $4, 'admin', 'Loyalty Operations Management')
-       ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name
+      `INSERT INTO staff (staff_code, full_name, email, password_hash, role, department, post, shift, monthly_salary)
+       VALUES ($1, $2, $3, $4, 'admin', 'Loyalty Operations Management', 'Loyalty Operations Manager', 'Morning (06:00-14:00)', 7200)
+       ON CONFLICT (email) DO UPDATE SET
+         full_name = EXCLUDED.full_name,
+         post = CASE WHEN staff.post = 'Terminal Operations Agent' THEN EXCLUDED.post ELSE staff.post END,
+         monthly_salary = CASE WHEN staff.monthly_salary = 0 THEN EXCLUDED.monthly_salary ELSE staff.monthly_salary END
        RETURNING id`,
       ['STF-1001', 'Clara Jenkins', 'admin@skyline-airways.test', adminHash]
     )
     const adminId = adminRes.rows[0].id
 
     const staffRes = await client.query<{ id: string }>(
-      `INSERT INTO staff (staff_code, full_name, email, password_hash, role, department)
-       VALUES ($1, $2, $3, $4, 'staff', 'Airport Terminal Desk')
-       ON CONFLICT (email) DO UPDATE SET full_name = EXCLUDED.full_name
+      `INSERT INTO staff (staff_code, full_name, email, password_hash, role, department, post, shift, monthly_salary)
+       VALUES ($1, $2, $3, $4, 'staff', 'Airport Terminal Desk', 'Senior Terminal Desk Agent', 'Afternoon (14:00-22:00)', 4200)
+       ON CONFLICT (email) DO UPDATE SET
+         full_name = EXCLUDED.full_name,
+         post = CASE WHEN staff.post = 'Terminal Operations Agent' THEN EXCLUDED.post ELSE staff.post END,
+         shift = CASE WHEN staff.shift = 'Morning (06:00-14:00)' THEN EXCLUDED.shift ELSE staff.shift END,
+         monthly_salary = CASE WHEN staff.monthly_salary = 0 THEN EXCLUDED.monthly_salary ELSE staff.monthly_salary END
        RETURNING id`,
       ['STF-1002', 'Liam Mercer', 'staff@skyline-airways.test', staffHash]
     )

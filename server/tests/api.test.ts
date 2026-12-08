@@ -87,17 +87,31 @@ describe('Frequent Flyer Portal Backend API (PostgreSQL)', () => {
         password: 'TestAgent#2026',
         role: 'staff',
         department: 'Gate B12',
+        post: 'Senior Gate Coordinator',
+        shift: 'Night (22:00-06:00)',
+        monthlySalary: 4600,
       })
     assert.equal(createRes.status, 201)
+    assert.equal(createRes.body.staff.post, 'Senior Gate Coordinator')
+    assert.equal(createRes.body.staff.shift, 'Night (22:00-06:00)')
+    assert.equal(createRes.body.staff.monthlySalary, 4600)
     const newStaffId = createRes.body.staff.id as string
     createdStaffIds.push(newStaffId)
 
     const patchRes = await request(app)
       .patch(`/api/staff/${newStaffId}`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ isActive: false })
+      .send({
+        isActive: false,
+        post: 'Lead Gate Supervisor',
+        shift: 'Rotational',
+        monthlySalary: 5100,
+      })
     assert.equal(patchRes.status, 200)
     assert.equal(patchRes.body.staff.isActive, false)
+    assert.equal(patchRes.body.staff.post, 'Lead Gate Supervisor')
+    assert.equal(patchRes.body.staff.shift, 'Rotational')
+    assert.equal(patchRes.body.staff.monthlySalary, 5100)
 
     const disabledLogin = await request(app)
       .post('/api/auth/login')
@@ -277,8 +291,16 @@ describe('Frequent Flyer Portal Backend API (PostgreSQL)', () => {
     assert.equal(reportsRes.status, 200)
     assert.ok(reportsRes.body.summary.totalMembers >= 4)
     assert.ok(reportsRes.body.summary.totalStaff >= 2)
+    assert.equal(typeof reportsRes.body.summary.totalMonthlyPayroll, 'number')
+    assert.equal(Array.isArray(reportsRes.body.shiftCoverage), true)
     assert.equal(Array.isArray(reportsRes.body.monthlyTransactions), true)
     assert.equal(Array.isArray(reportsRes.body.memberActivity), true)
+
+    const staffReportRes = await request(app)
+      .get('/api/reports/overview')
+      .set('Authorization', `Bearer ${staffToken}`)
+    assert.equal(staffReportRes.status, 200)
+    assert.equal(staffReportRes.body.summary.totalMonthlyPayroll, undefined)
 
     const domainRes = await request(app)
       .put('/api/settings/domain')

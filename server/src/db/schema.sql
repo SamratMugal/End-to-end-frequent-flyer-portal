@@ -11,11 +11,19 @@ CREATE TABLE IF NOT EXISTS staff (
   password_hash TEXT NOT NULL,
   role VARCHAR(16) NOT NULL CHECK (role IN ('admin', 'staff')),
   department VARCHAR(80) NOT NULL DEFAULT 'Ground Operations',
+  post VARCHAR(80) NOT NULL DEFAULT 'Terminal Operations Agent',
+  shift VARCHAR(40) NOT NULL DEFAULT 'Morning (06:00-14:00)',
+  monthly_salary INTEGER NOT NULL DEFAULT 0 CHECK (monthly_salary >= 0),
   is_active BOOLEAN NOT NULL DEFAULT TRUE,
   last_login_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+-- Safe idempotent column migrations for existing databases
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS post VARCHAR(80) NOT NULL DEFAULT 'Terminal Operations Agent';
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS shift VARCHAR(40) NOT NULL DEFAULT 'Morning (06:00-14:00)';
+ALTER TABLE staff ADD COLUMN IF NOT EXISTS monthly_salary INTEGER NOT NULL DEFAULT 0;
 
 -- 2. Frequent Flyer Members
 CREATE TABLE IF NOT EXISTS members (

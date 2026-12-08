@@ -12,6 +12,7 @@ import type {
   ReportsOverview,
   RewardOption,
   StaffRole,
+  StaffShift,
   StaffUser,
 } from '../types'
 import { sanitizeInput } from '../utils/sanitize'
@@ -42,6 +43,9 @@ export interface CreateStaffPayload {
   password: string
   role: StaffRole
   department: string
+  post: string
+  shift: StaffShift
+  monthlySalary: number
 }
 
 export function useFrequentFlyerStore(isAuthenticated: boolean, userRole?: StaffRole) {
@@ -496,6 +500,9 @@ export function useFrequentFlyerStore(isAuthenticated: boolean, userRole?: Staff
             password: payload.password,
             role: payload.role,
             department: sanitizeInput(payload.department),
+            post: sanitizeInput(payload.post),
+            shift: payload.shift,
+            monthlySalary: Number(payload.monthlySalary) || 0,
           }),
         })
         await refreshOperationalData()
@@ -513,7 +520,7 @@ export function useFrequentFlyerStore(isAuthenticated: boolean, userRole?: Staff
   const updateStaffAccount = useCallback(
     async (
       staffId: string,
-      updates: Partial<Pick<StaffUser, 'role' | 'department' | 'isActive'>>
+      updates: Partial<Pick<StaffUser, 'role' | 'department' | 'post' | 'shift' | 'monthlySalary' | 'isActive'>>
     ): Promise<boolean> => {
       try {
         await apiRequest(`/api/staff/${staffId}`, {

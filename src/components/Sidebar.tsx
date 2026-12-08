@@ -180,7 +180,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {staffUser.role === 'admin' ? 'Administrator' : 'Floor Staff'}
               </span>
             </div>
-            <div className="sidebar-user-dept">{staffUser.department}</div>
+            <div className="sidebar-user-dept">{staffUser.post || staffUser.department}</div>
+            {staffUser.shift && (
+              <div className="sidebar-user-dept">Shift: {staffUser.shift}</div>
+            )}
           </div>
 
           <button
