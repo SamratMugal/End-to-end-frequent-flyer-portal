@@ -11,6 +11,16 @@ dotenv.config({ path: path.resolve(__dirname, '../../../.env') })
 
 const nodeEnv = process.env.NODE_ENV || 'development'
 
+function normalizeDatabaseUrl(raw: string): string {
+  const cleaned = raw.trim().replace(/^DATABASE_URL\s*=\s*/i, '').trim()
+  // Extract postgres:// or postgresql:// URI even if pasted inside a "psql '...'" snippet or quotes
+  const uriMatch = cleaned.match(/postgres(?:ql)?:\/\/[^\s'"]+/i)
+  if (uriMatch) {
+    return uriMatch[0]
+  }
+  return cleaned.replace(/^['"]|['"]$/g, '').trim()
+}
+
 function resolveJwtSecret(): { secret: string; missingInProd: boolean } {
   const configured = process.env.JWT_SECRET?.trim()
   if (configured && configured.length >= 16) {
@@ -30,7 +40,7 @@ export const env = {
   CORS_ORIGIN: process.env.CORS_ORIGIN || 'http://localhost:5173',
   IS_CORS_EXPLICIT: Boolean(process.env.CORS_ORIGIN?.trim()),
   IS_VERCEL: Boolean(process.env.VERCEL),
-  DATABASE_URL: process.env.DATABASE_URL || '',
+  DATABASE_URL: normalizeDatabaseUrl(process.env.DATABASE_URL || ''),
   JWT_SECRET: jwtInfo.secret,
   JWT_MISSING_IN_PROD: jwtInfo.missingInProd,
   JWT_EXPIRES_IN: process.env.JWT_EXPIRES_IN || '8h',
@@ -39,6 +49,11 @@ export const env = {
 export function assertDatabaseConfigured(): void {
   if (!env.DATABASE_URL) {
     throw new Error('DATABASE_URL environment variable is not configured.')
+  }
+  if (!/^postgres(?:ql)?:\/\//i.test(env.DATABASE_URL)) {
+    throw new Error(
+      'Invalid DATABASE_URL format. Expected a postgresql:// connection URI.'
+    )
   }
 }
 
