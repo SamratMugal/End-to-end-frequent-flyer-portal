@@ -134,7 +134,7 @@ npm start
 
 ### Deploying to Vercel
 
-This repository includes `vercel.json` and Vercel Serverless API routes (`api/[...route].ts` and `api/index.ts`).
+This repository includes `vercel.json` and a Vercel Serverless API entrypoint (`api/index.ts`).
 
 1. Provision a managed cloud PostgreSQL database (such as **Neon**, **Supabase**, or **Vercel Postgres**), since Vercel serverless functions cannot reach a local `localhost:5432` database.
 2. In **Vercel Project Settings -> Environment Variables**, configure:

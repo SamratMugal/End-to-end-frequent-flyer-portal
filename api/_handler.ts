@@ -7,6 +7,18 @@ import { seedDatabase } from '../server/src/db/seed.js'
 const app = createApp()
 let initPromise: Promise<void> | null = null
 
+function normalizeVercelUrl(req: IncomingMessage): void {
+  const rawUrl = req.url || '/api'
+  const parsed = new URL(rawUrl, 'http://localhost')
+  const pathParam = parsed.searchParams.get('__vercel_path')
+  if (pathParam !== null) {
+    parsed.searchParams.delete('__vercel_path')
+    const qs = parsed.searchParams.toString()
+    const cleanSubpath = pathParam.replace(/^\/+/, '')
+    req.url = `/api${cleanSubpath ? `/${cleanSubpath}` : ''}${qs ? `?${qs}` : ''}`
+  }
+}
+
 async function ensureInitialized(): Promise<void> {
   assertServerConfig()
   if (!initPromise) {
@@ -22,6 +34,7 @@ async function ensureInitialized(): Promise<void> {
 }
 
 export default async function handler(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  normalizeVercelUrl(req)
   try {
     await ensureInitialized()
     await new Promise<void>((resolve, reject) => {
